@@ -35,6 +35,20 @@ def get_trust_level(url):
         return "medium"
     return "low"
 
+#mapping for verdict
+def verdict_map(v):
+    mapping = {
+        "TRUE": "Likely True",
+        "FALSE": "Likely False",
+        "MIXED": "Uncertain",
+        "UNVERIFIABLE": "Unverified",
+        "NO TRUSTED SOURCES": "Unverified",
+        "INSUFFICIENT DATA": "Unverified",
+        "ERROR": "Unverified",
+        "PARSE ERROR": "Unverified",
+    }
+    return mapping.get(v, "Unverified")
+
 def fact_check_with_consensus(claim: str, timeout_per_article=5) -> dict:
     """
     Search for claim, extract articles from trusted sources,
@@ -163,10 +177,26 @@ Guidelines:
         }
     
     # Add metadata
-    result["claim"] = claim
-    result["sources_used"] = len(trusted_articles)
-    result["sources"] = [{"title": a["title"], "url": a["url"], "trust": a["trust"]} for a in trusted_articles]
-    
+    # result["claim"] = claim
+    # result["sources_used"] = len(trusted_articles)
+    # result["sources"] = [{"title": a["title"], "url": a["url"], "trust": a["trust"]} for a in trusted_articles]
+    result = {
+        "claim": claim,
+        "verdict": verdict_map(result.get("verdict", "UNVERIFIABLE")),
+        "score": int(result.get("confidence", 0) * 100),
+        "explanation_snippet": result.get("summary"),
+        "urls": [a["url"] for a in trusted_articles],
+        "explanation": result.get("reasoning"),
+        "sources": [
+            {
+                "title": a["title"],
+                "link": a["url"],
+                "snippet": a["text"][:150] if a["text"] else ""
+            }
+            for a in trusted_articles
+        ]
+    }
+    return result
     return result
 
 
@@ -247,13 +277,13 @@ if __name__ == "__main__":
         # Send result to Node backend
         try:
             send_verified_claim_to_backend(
-                claim=claim_text,
+                claim=result["claim"],
                 verdict=result["verdict"],
-                score=int(result["confidence"] * 100),
-                explanation_snippet=result.get("summary", ""),
-                urls=[s["url"] for s in result.get("sources", [])],
-                explanation=result.get("reasoning", ""),
-                sources=result.get("sources", [])
+                score=result["score"],
+                explanation_snippet=result["explanation_snippet"],
+                urls=result["urls"],
+                explanation=result["explanation"],
+                sources=result["sources"],
             )
             print("✅ Sent verified claim to Node backend\n")
         except Exception as e:
